@@ -19,7 +19,9 @@ class BridgePolicyTests(unittest.TestCase):
         copy2(SOURCE/'lakefile.lean',self.root/'lakefile.lean')
         copy2(SOURCE/'KadmosFormal.lean',self.root/'KadmosFormal.lean')
         copytree(SOURCE/'scripts',self.root/'scripts')
-        copytree(SOURCE/'.lake/packages/harmonia/Harmonia/Core', self.root/'.lake/packages/harmonia/Harmonia/Core')
+        invariant = self.root / '.lake/packages/harmonia/Harmonia/CS/Dynamics/Invariant.lean'
+        invariant.parent.mkdir(parents=True)
+        invariant.write_text('import Init\n')
     def test_clean(self):
         check_artifacts(self.root)
         check(self.root)

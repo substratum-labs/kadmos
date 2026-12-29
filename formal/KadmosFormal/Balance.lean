@@ -90,14 +90,14 @@ theorem debit_insufficient (b n : Int) (hb : 0 ≤ b) (hB : b ≤ S) (hbn : b < 
   rw [runAction_debit b n sb sn sd hn,hpub]
   rfl
 
-theorem balance_initial_reachable : Foundation.Reachable (system balanceWorld) (balanceState 100) :=
+theorem balance_initial_reachable : CS.Reachable (system balanceWorld) (balanceState 100) :=
   .init balance_initialized
 
-theorem balance_reachable_bounds (h : Foundation.Reachable (system balanceWorld) s) :
+theorem balance_reachable_bounds (h : CS.Reachable (system balanceWorld) s) :
     0 ≤ s.context 0 ∧ s.context 0 ≤ S :=
   (good_bounds (reachable_good balance_initialized s h) 0).2
 
-theorem balance_trace : Foundation.Execution (system balanceWorld) (balanceState 100)
+theorem balance_trace : CS.Execution (system balanceWorld) (balanceState 100)
     [(debit 30,⟨.accepted,none⟩),(debit 20,⟨.accepted,none⟩),
       (debit 130,⟨.rejected (.bounds 0),none⟩)] (balanceState 50) := by
   exact .cons (debit_accept 100 30 (by decide) (by decide) (by decide) (by decide))

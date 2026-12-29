@@ -1,14 +1,14 @@
 import KadmosFormal.Interpreter
-import Harmonia.Core.Invariant
+import Harmonia.CS.Dynamics.Invariant
 namespace Harmonia.Applications.Kadmos
 
-def system (w : World p v f a) : Foundation.TransitionSystem (State p v) (Request f) Observation where
+def system (w : World p v f a) : CS.TransitionSystem (State p v) (Request f) Observation where
   init s := «initialize» w = .ok s
   step s r o t := interpret w s r = ⟨t,o⟩
 
 theorem reachable_good {w : World p v f a} {initial : State p v}
-    (_hi : «initialize» w = .ok initial) : ∀ s, Foundation.Reachable (system w) s → Good w s := by
-  apply Foundation.invariant
+    (_hi : «initialize» w = .ok initial) : ∀ s, CS.Reachable (system w) s → Good w s := by
+  apply CS.invariant
   · intro s h; exact initialize_good h
   · intro s r o t hs step
     change interpret w s r = ⟨t,o⟩ at step

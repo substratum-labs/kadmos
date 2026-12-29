@@ -80,7 +80,7 @@ theorem kadmos_lease_mutual_exclusion (c : Distributed.Config N) (f : Nat)
     (fp : Distributed.FaultProfile)
     {s : VerifiedProtocols.QuorumLease.LeaseState c (Result p v)}
     {e : Nat} {m₁ m₂ : Distributed.Member c}
-    (hr : Foundation.Reachable (VerifiedProtocols.QuorumLease.sys c f fp) s)
+    (hr : CS.Reachable (VerifiedProtocols.QuorumLease.sys c f fp) s)
     (h₁ : VerifiedProtocols.QuorumLease.HasQuorumLease c f s e m₁)
     (h₂ : VerifiedProtocols.QuorumLease.HasQuorumLease c f s e m₂) :
     m₁ = m₂ :=
@@ -104,7 +104,7 @@ theorem kadmos_lease_fenced_agreement_and_good (c : Distributed.Config N) (f : N
     (fp : Distributed.FaultProfile) (w : World p v reqFields actCount)
     {s : VerifiedProtocols.QuorumLease.LeaseState c (Result p v)}
     {e : Nat} {n₁ n₂ leader₁ leader₂ : Distributed.Member c} {res₁ res₂ : Result p v}
-    (hr : Foundation.Reachable (VerifiedProtocols.QuorumLease.sys c f fp) s)
+    (hr : CS.Reachable (VerifiedProtocols.QuorumLease.sys c f fp) s)
     (halign : LeaseLeaderCommitsAccepted c w s)
     (h₁ : (s.nodes n₁).durable.committed e = some (leader₁, res₁))
     (h₂ : (s.nodes n₂).durable.committed e = some (leader₂, res₂)) :
@@ -119,7 +119,7 @@ theorem kadmos_lease_fenced_agreement_and_good (c : Distributed.Config N) (f : N
 
 theorem kadmos_lease_refines_spec (c : Distributed.Config N) (f : Nat)
     (fp : Distributed.FaultProfile) :
-    Foundation.ForwardSimulation
+    CS.ForwardSimulation
       (VerifiedProtocols.QuorumLease.sys (Val := Result p v) c f fp)
       (VerifiedProtocols.QuorumLease.sequentialLeaseSpec c (Result p v))
       (VerifiedProtocols.QuorumLease.LeaseSimRel c f)
@@ -139,7 +139,7 @@ def TwoPCVotesGatekeeperAligned (c : Distributed.Config N)
 theorem kadmos_twoPC_atomic_agreement (c : Distributed.Config N) (coord : Distributed.Member c)
     (fp : Distributed.FaultProfile)
     {s : VerifiedProtocols.TwoPhaseCommit.TwoPCState c}
-    (hr : Foundation.Reachable (VerifiedProtocols.TwoPhaseCommit.sys c coord fp) s)
+    (hr : CS.Reachable (VerifiedProtocols.TwoPhaseCommit.sys c coord fp) s)
     {n₁ n₂ : Distributed.Member c} {tx : Nat} {b₁ b₂ : Bool}
     (h₁ : (s.nodes n₁).durable.outcome tx = some b₁)
     (h₂ : (s.nodes n₂).durable.outcome tx = some b₂) : b₁ = b₂ :=
@@ -153,7 +153,7 @@ theorem kadmos_twoPC_commit_all_participants_good (c : Distributed.Config N)
     (w : World p v reqFields actCount)
     (evalAt : Distributed.Member c → Nat → State p v × Request reqFields)
     {s : VerifiedProtocols.TwoPhaseCommit.TwoPCState c}
-    (hr : Foundation.Reachable (VerifiedProtocols.TwoPhaseCommit.sys c coord fp) s)
+    (hr : CS.Reachable (VerifiedProtocols.TwoPhaseCommit.sys c coord fp) s)
     (halign : TwoPCVotesGatekeeperAligned c w evalAt s)
     {n : Distributed.Member c} {tx : Nat}
     (hcommit : (s.nodes n).durable.outcome tx = some true) :
@@ -167,7 +167,7 @@ theorem kadmos_twoPC_commit_all_participants_good (c : Distributed.Config N)
 theorem kadmos_twoPC_prepared_no_abort_without_coord (c : Distributed.Config N)
     (coord : Distributed.Member c) (fp : Distributed.FaultProfile)
     {s : VerifiedProtocols.TwoPhaseCommit.TwoPCState c}
-    (hr : Foundation.Reachable (VerifiedProtocols.TwoPhaseCommit.sys c coord fp) s)
+    (hr : CS.Reachable (VerifiedProtocols.TwoPhaseCommit.sys c coord fp) s)
     {n : Distributed.Member c} {tx : Nat}
     (hv : (s.nodes n).durable.voted tx = some true)
     (ho : (s.nodes n).durable.outcome tx = some false) :
@@ -176,7 +176,7 @@ theorem kadmos_twoPC_prepared_no_abort_without_coord (c : Distributed.Config N)
 
 theorem kadmos_twoPC_refines_spec (c : Distributed.Config N) (coord : Distributed.Member c)
     (fp : Distributed.FaultProfile) :
-    Foundation.ForwardSimulation
+    CS.ForwardSimulation
       (VerifiedProtocols.TwoPhaseCommit.sys c coord fp)
       VerifiedProtocols.TwoPhaseCommit.sequentialTwoPCSpec
       (VerifiedProtocols.TwoPhaseCommit.TwoPCSimRel c coord)
@@ -229,7 +229,7 @@ theorem kadmos_bft_commit_safety_and_good
     (fp : Distributed.FaultProfile) (w : World p v reqFields actCount)
     {s : VerifiedProtocols.BFTQuorumCommit.BFTState c (Result p v)}
     {e : Nat} {n₁ n₂ leader₁ leader₂ : Distributed.Member c} {res₁ res₂ : Result p v}
-    (hr : Foundation.Reachable (VerifiedProtocols.BFTQuorumCommit.sys c f faulty fp) s)
+    (hr : CS.Reachable (VerifiedProtocols.BFTQuorumCommit.sys c f faulty fp) s)
     (halign : BFTHonestVotesGatekeeperAligned c w faulty s)
     (h₁ : (s.nodes n₁).durable.committed e = some (leader₁, res₁))
     (h₂ : (s.nodes n₂).durable.committed e = some (leader₂, res₂)) :
@@ -246,7 +246,7 @@ theorem kadmos_bft_refines_spec (c : Distributed.Config N) (f : Nat)
     (faulty : List (Distributed.Member c))
     (hf : VerifiedProtocols.BFTQuorumCommit.FaultyBounded c f faulty)
     (fp : Distributed.FaultProfile) :
-    Foundation.ForwardSimulation
+    CS.ForwardSimulation
       (Distributed.system c (VerifiedProtocols.BFTQuorumCommit.bftCommitProtocol (Val := Result p v) c f faulty) fp)
       (VerifiedProtocols.BFTQuorumCommit.sequentialBFTSpec c (Result p v))
       (VerifiedProtocols.BFTQuorumCommit.BFTSimRel c f faulty)

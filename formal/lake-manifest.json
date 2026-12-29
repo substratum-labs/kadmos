@@ -7,10 +7,10 @@
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "861666da8496b291ce62d2bf7232a7793e9a4871",
+   "rev": "e161758db7905d4debbb2ef9fed9e6e6e5a25b53",
    "name": "harmonia",
    "manifestFile": "lake-manifest.json",
-   "inputRev": "v0.3.0",
+   "inputRev": "e161758db7905d4debbb2ef9fed9e6e6e5a25b53",
    "inherited": false,
    "configFile": "lakefile.lean"
   }

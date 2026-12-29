@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 sys.dont_write_bytecode = True
 from check_kadmos_world_audit import (check as check_old, AuditInventoryError,
-    target_roots, root_closure, application_manifest, trap as old_trap, FOUNDATION)
+    target_roots, root_closure, application_manifest, trap as old_trap, WORLD_CS, check_harmonia_checkout)
 from check_kadmos_world_audit import scrub, module_name, module_path, import_closure
 
 NEW_CERTIFIED=('kadmosBridgeSyntaxTest','kadmosBridgeCertificateTest',
@@ -52,7 +52,7 @@ def check(root):
     closure=import_closure(root,'HarmoniaTests.KadmosBridgeAxiomAudit')
     if inventory-closure: raise AuditInventoryError(f'unimported bridge source: {sorted(inventory-closure)}')
     old_manifest=application_manifest((root/'HarmoniaTests/KadmosAuditPolicy.lean').read_text())
-    allowed=old_manifest|inventory|FOUNDATION|{'HarmoniaTests.KadmosAuditPolicy'}
+    allowed=old_manifest|inventory|WORLD_CS|{'HarmoniaTests.KadmosAuditPolicy'}
     if closure-allowed: raise AuditInventoryError(f'unknown bridge audit import: {sorted(closure-allowed)}')
     lake=(root/'lakefile.lean').read_text()
     for target in NEW_CERTIFIED:
@@ -82,7 +82,9 @@ def main():
         import test_kadmos_bridge_audit
         suite=unittest.defaultTestLoader.loadTestsFromModule(test_kadmos_bridge_audit)
         return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
-    try: result=check(a.root)
+    try:
+        check_harmonia_checkout(a.root)
+        result = check(a.root)
     except (AuditInventoryError,OSError) as exc:
         print('BRIDGE INVENTORY REJECTED:',exc,file=sys.stderr);return 1
     print('BRIDGE INVENTORY PASS:',result);return 0

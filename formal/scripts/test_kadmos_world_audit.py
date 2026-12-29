@@ -1,11 +1,86 @@
 """Application policy mutations in disposable repositories, never product files."""
+import json
+from unittest.mock import patch
+from subprocess import CompletedProcess
 import sys
 sys.dont_write_bytecode = True
 import unittest
 import tempfile
 from pathlib import Path
-from check_kadmos_world_audit import (check, AuditInventoryError, MANDATORY,
+from check_kadmos_world_audit import (check, AuditInventoryError, MANDATORY, check_harmonia_pin, check_harmonia_checkout,
     CERTIFIED_TARGETS, REJECTION_TARGETS, application_manifest, target_roots)
+
+class HarmoniaPinTests(unittest.TestCase):
+    url = 'https://github.com/substratum-labs/harmonia'
+    revision = 'ab' * 20
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.lake = self.root / 'lakefile.lean'
+        self.manifest = self.root / 'lake-manifest.json'
+        self.require = f'require harmonia from git\n  "{self.url}" @ "{self.revision}"\n'
+        self.lake.write_text(self.require)
+        self.package = dict(name='harmonia', type='git', url=self.url,
+                            rev=self.revision, inputRev=self.revision)
+        self.write_packages(self.package)
+
+    def write_packages(self, *packages):
+        self.manifest.write_text(json.dumps({'packagesDir': '.lake/packages', 'packages': packages}))
+
+    def test_immutable_pin(self):
+        self.assertEqual(check_harmonia_pin(self.root), self.revision)
+
+    def test_lake_requirement(self):
+        for bad in ('require harmonia from "../harmonia"', self.require.replace(self.url, self.url + '.git'),
+                    self.require.replace(self.revision, 'main'), self.require * 2,
+                    self.require.rstrip() + ' ++ "other"', '/- ' + self.require + ' -/'):
+            with self.subTest(bad=bad), self.assertRaises(AuditInventoryError):
+                self.lake.write_text(bad)
+                check_harmonia_pin(self.root)
+
+    def test_invalid_matching_revisions(self):
+        for rev in ('main', 'v0.3.0', 'a' * 39, 'b' * 41, 'G' * 40, self.revision.upper()):
+            with self.subTest(rev=rev), self.assertRaises(AuditInventoryError):
+                self.lake.write_text(self.require.replace(self.revision, rev))
+                self.write_packages(dict(self.package, rev=rev, inputRev=rev))
+                check_harmonia_pin(self.root)
+
+    def test_manifest(self):
+        for change in (dict(type='path', dir='../harmonia'), dict(url=self.url + '.git'),
+                       dict(rev='0' * 40), dict(inputRev='main'), dict(inputRev='1' * 40),
+                       dict(name='other'), dict(subDir='other'), dict(dir='../harmonia')):
+            with self.subTest(change=change), self.assertRaises(AuditInventoryError):
+                self.write_packages(dict(self.package, **change))
+                check_harmonia_pin(self.root)
+        self.write_packages(self.package, self.package)
+        with self.assertRaises(AuditInventoryError):
+            check_harmonia_pin(self.root)
+
+    def test_redirected_package_directory(self):
+        self.manifest.write_text(json.dumps(dict(packagesDir='elsewhere', packages=[self.package])))
+        with self.assertRaises(AuditInventoryError):
+            check_harmonia_pin(self.root)
+
+    def test_checkout_must_be_dependency_at_pinned_head(self):
+        checkout = (self.root / '.lake/packages/harmonia').resolve()
+        checkout.mkdir(parents=True)
+        with patch('check_kadmos_world_audit.subprocess.run') as git:
+            git.return_value.returncode = 0
+            for top, head in ((self.root, self.revision), (checkout, '0' * 40)):
+                git.return_value.stdout = f'{top}\n{head}\n'
+                with self.assertRaises(AuditInventoryError):
+                    check_harmonia_checkout(self.root)
+            head = CompletedProcess([], 0, f'{checkout}\n{self.revision}\n')
+            for status in (CompletedProcess([], 1, ''), CompletedProcess([], 0, ' M Harmonia.lean\n'),
+                           CompletedProcess([], 0, '?? Harmonia/Unexpected.lean\n')):
+                git.side_effect = [head, status]
+                with self.assertRaises(AuditInventoryError):
+                    check_harmonia_checkout(self.root)
+            git.side_effect = [head, CompletedProcess([], 0, '')]
+            check_harmonia_checkout(self.root)
+
 
 class KadmosInventoryTests(unittest.TestCase):
     def write(self, name, source):
@@ -48,6 +123,16 @@ class KadmosInventoryTests(unittest.TestCase):
         self.assertEqual(result['certified_application_modules'], 12)
         self.assertEqual(result['certified_targets'], 2)
         self.assertEqual(result['isolated_targets'], 1)
+
+    def test_world_cs_modules(self):
+        modules = ('Dynamics.TransitionSystem', 'Execution.Finite',
+                   'Dynamics.Invariant', 'Simulation.Forward')
+        for name in modules:
+            path = self.root / '.lake/packages/harmonia/Harmonia/CS' / (name.replace('.', '/') + '.lean')
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('import Init\n')
+            self.write('KadmosFormal.World', f'import Harmonia.CS.{name}\n')
+            check(self.root)
 
     def test_new_application_is_not_silently_excluded(self):
         self.write('KadmosFormal.Hidden', 'namespace Escape\naxiom unused : Nat\nend Escape\n')
@@ -194,9 +279,12 @@ class KadmosInventoryTests(unittest.TestCase):
             application_manifest('def kadmosWorldSourceModules : Array Name := #[`A] ++ #[`B]')
 
     def test_product_dependency_boundary(self):
-        for dependency in ('HarmoniaTests.KadmosAuditPolicy','Harmonia.Distributed.Protocol','Harmonia.Core.Network','Lean'):
+        external = ('Harmonia.Distributed.Protocol', 'Harmonia.CS.Network',
+                    'Harmonia.CS.Simulation.Weak', 'Harmonia.CS.Information.Basic',
+                    'Harmonia.CS.Behavior.Projection')
+        for dependency in (*external, 'HarmoniaTests.KadmosAuditPolicy', 'Lean'):
             with self.subTest(dependency=dependency):
-                if dependency in ('Harmonia.Core.Network', 'Harmonia.Distributed.Protocol'):
+                if dependency in external:
                     self.write(dependency, 'namespace Old\nend Old\n')
                 if dependency == 'Harmonia.Distributed.Protocol':
                     target = self.root/'.lake/packages/harmonia/Harmonia/Distributed/Protocol.lean'
