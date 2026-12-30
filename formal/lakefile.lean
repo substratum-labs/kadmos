@@ -5,7 +5,7 @@ package "kadmos-formal" where
   version := v!"0.2.0"
 
 require harmonia from git
-  "https://github.com/substratum-labs/harmonia" @ "v0.3.0"
+  "https://github.com/substratum-labs/harmonia" @ "e161758db7905d4debbb2ef9fed9e6e6e5a25b53"
 
 @[default_target]
 lean_lib «KadmosFormal» where

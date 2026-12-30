@@ -9,7 +9,10 @@ import unittest
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from check_kadmos_world_audit import module_name, parse_imports, scrub, name_array as parse_names, literal_end
+from check_kadmos_world_audit import (
+    PROTOCOL_CS, check_harmonia_checkout, literal_end, module_name,
+    name_array as parse_names, parse_imports, scrub,
+)
 
 def name_array(body, label):
     try: return parse_names(body)
@@ -29,18 +32,28 @@ ROOTS = {
 FORBIDDEN = re.compile(r"\b(sorry|admit|sorryAx|axiom|native_decide|unsafe|Classical\.choice)\b")
 
 
+# Each public protocol facade imports its own implementation.
+IMPLEMENTATIONS = {
+    f"Harmonia.VerifiedProtocols.Implementation.{name}": f"Harmonia.VerifiedProtocols.{name}"
+    for name in ("QuorumLease", "TwoPhaseCommit", "BFTQuorumCommit")
+}
+
+
 def certified_closure(root: Path, initial: str, inventory: set[str]) -> set[str]:
     """Walk source imports, checking external names too; AuditPolicy is trusted tooling."""
-    seen, work = set(), [initial]
+    seen, work = set(), [(initial, None)]
     while work:
-        module = work.pop()
+        module, parent = work.pop()
+        if module in IMPLEMENTATIONS and parent != IMPLEMENTATIONS[module]:
+            raise ValueError(f"unknown certified import: {module}")
         if module in seen:
             continue
         if module == REJECTION_ROOT or module == REJECTION_DIR or module.startswith(REJECTION_DIR + "."):
             raise ValueError("counterexample fixture imported by certified target")
         allowed = (module in inventory | {POLICY, "Init", "KadmosFormal", "KadmosFormal.World", "KadmosFormal.Interpreter", "KadmosFormal.System", "KadmosFormal.Balance", "Harmonia.VerifiedProtocols", "Harmonia.VerifiedProtocols.QuorumLease", "Harmonia.VerifiedProtocols.TwoPhaseCommit", "Harmonia.VerifiedProtocols.BFTQuorumCommit", "Harmonia.Distributed",
                                           "Harmonia.Theorems.Quorum"} or
-                   module.startswith(("Init.", "Harmonia.Core.", "Harmonia.Distributed.")))
+                   module in PROTOCOL_CS or module in IMPLEMENTATIONS or
+                   module.startswith(("Init.", "Harmonia.Distributed.")))
         if not allowed:
             raise ValueError(f"unknown certified import: {module}")
         seen.add(module)
@@ -53,7 +66,7 @@ def certified_closure(root: Path, initial: str, inventory: set[str]) -> set[str]
             raise ValueError(f"missing project import {module}")
         # AuditPolicy imports Lean metaprogramming infrastructure, not protocol semantics.
         if module != POLICY:
-            work.extend(parse_imports(path.read_text()))
+            work.extend((child, module) for child in parse_imports(path.read_text()))
     return seen
 
 
@@ -130,6 +143,7 @@ def audit_summary(output: str) -> str:
 
 
 def check() -> str:
+    check_harmonia_checkout(ROOT)
     check_static(ROOT)
     result = subprocess.run(["lake", "build", *ROOTS], cwd=ROOT, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)

@@ -86,10 +86,33 @@ class KadmosProtocolsAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown certified import"):
             audit.check_static(self.root)
 
+    def test_cs_boundary(self):
+        for name in ("Dynamics.TransitionSystem", "Execution.Finite", "Dynamics.Invariant",
+                     "Simulation.Forward", "Behavior.Projection", "Simulation.Weak", "Information.Basic"):
+            module = "Harmonia.CS." + name
+            self.write(module.replace(".", "/") + ".lean", "import Init\n")
+            self.write("KadmosFormal/Balance.lean", f"import {module}\n")
+            audit.check_static(self.root)
+        self.write("Harmonia/CS/Hidden.lean", "import Init\n")
+        self.write("KadmosFormal/Balance.lean", "import Harmonia.CS.Hidden\n")
+        with self.assertRaisesRegex(ValueError, "unknown certified import"):
+            audit.check_static(self.root)
+
+    def test_protocol_implementation_is_transitive_only(self):
+        wrapper = "Harmonia.VerifiedProtocols.QuorumLease"
+        implementation = "Harmonia.VerifiedProtocols.Implementation.QuorumLease"
+        self.write(wrapper.replace(".", "/") + ".lean", f"import {implementation}\n")
+        self.write(implementation.replace(".", "/") + ".lean", "import Init\n")
+        self.write("KadmosFormal/Balance.lean", f"import {wrapper}\n")
+        audit.check_static(self.root)
+        self.write("KadmosFormal/Balance.lean", f"import {implementation} {wrapper}\n")
+        with self.assertRaisesRegex(ValueError, "unknown certified import"):
+            audit.check_static(self.root)
+
     def test_transitive_unknown_import(self):
-        self.write("Harmonia/Core/Hidden.lean", "import Harmonia.Unknown\n")
+        self.write("Harmonia/CS/Information/Basic.lean", "import Harmonia.Unknown\n")
         self.write("HarmoniaTests/KadmosProtocolsTest.lean",
-                   "import KadmosFormal.Protocols.ProtocolBridge Harmonia.Core.Hidden\n")
+                   "import KadmosFormal.Protocols.ProtocolBridge Harmonia.CS.Information.Basic\n")
         with self.assertRaisesRegex(ValueError, "unknown certified import"):
             audit.check_static(self.root)
 

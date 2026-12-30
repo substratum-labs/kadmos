@@ -98,7 +98,7 @@ def attempt (w : World p v f a) (s : State p v) (r : Request f) :
     | none => .error .unknownAction
     | some k => (runAction w k s r).map (fun t => (k,t))
 
-/-- Total pure interpretation; only this function supplies Foundation's Step. -/
+/-- Total pure interpretation; only this function supplies the transition system's step relation. -/
 def interpret (w : World p v f a) (s : State p v) (r : Request f) : Result p v :=
   match attempt w s r with
   | .error e => ⟨s,⟨.rejected e,none⟩⟩

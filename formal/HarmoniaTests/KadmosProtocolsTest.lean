@@ -128,15 +128,15 @@ def crashRecoveryLabels : List (A × A) :=
    (.crash node2, .crash node2), (.recover node2, .recover node2),
    (commitLabel, commitLabel), (.deliver (commitMessage 2) [], .deliver (commitMessage 2) [])]
 
-theorem balance_lease_commit_trace : Foundation.Execution (Distributed.system cluster3 protocol .crashRecovery)
+theorem balance_lease_commit_trace : CS.Execution (Distributed.system cluster3 protocol .crashRecovery)
     start crashRecoveryLabels final :=
   .cons ⟨cast0_step _, rfl⟩ (.cons ⟨cast1_step _, rfl⟩
     (.cons ⟨grant0_step _, rfl⟩ (.cons ⟨grant1_step _, rfl⟩
       (.cons ⟨crash_step, rfl⟩ (.cons ⟨recover_step, rfl⟩
         (.cons ⟨commit_step _, rfl⟩ (.cons ⟨follower_step _, rfl⟩ .nil)))))))
 
-theorem crashRecovery_reachable : Foundation.Reachable (Distributed.system cluster3 protocol .crashRecovery) final :=
-  Foundation.execution_reachable (initial _) balance_lease_commit_trace
+theorem crashRecovery_reachable : CS.Reachable (Distributed.system cluster3 protocol .crashRecovery) final :=
+  CS.execution_reachable (initial _) balance_lease_commit_trace
 
 theorem crashRecovery_commits :
     (final.nodes node0).durable.committed 1 = some (node0, validRes) ∧
@@ -254,7 +254,7 @@ def twoPC_commit_traceLabels : List (A × A) :=
    (.recover node2,.recover node2),
    (.process node0 (.local (.coordCommit 1 [node1,node2])) (decideOut true [node1,node2]),.process node0 (.local (.coordCommit 1 [node1,node2])) (decideOut true [node1,node2])),
    (.deliver (decideMsg node1 3 true) [],.deliver (decideMsg node1 3 true) [])]
-theorem balance_twoPC_commit_trace : Foundation.Execution (Distributed.system cluster3 protocol .crashRecovery) start twoPC_commit_traceLabels final :=
+theorem balance_twoPC_commit_trace : CS.Execution (Distributed.system cluster3 protocol .crashRecovery) start twoPC_commit_traceLabels final :=
   .cons ⟨vote0_step,rfl⟩ (.cons ⟨vote1_step,rfl⟩ (.cons ⟨vote2_step,rfl⟩ (.cons ⟨collect0_step,rfl⟩ (.cons ⟨collect1_step,rfl⟩ (.cons ⟨collect2_step,rfl⟩ (.cons ⟨crash_step,rfl⟩ (.cons ⟨recover_step,rfl⟩ (.cons ⟨commit_step,rfl⟩ (.cons ⟨follower_step,rfl⟩ (.nil))))))))))
 theorem twoPC_commit_outcomes : (final.nodes node0).durable.outcome 1 = some true ∧
     (final.nodes node1).durable.outcome 1 = some true := by decide
@@ -273,7 +273,7 @@ def twoPC_abort_traceLabels : List (A × A) :=
   [(.process node1 (.local (.castVoteNo 1)) (voteOut false),.process node1 (.local (.castVoteNo 1)) (voteOut false)),
    (.deliver (voteMsg node1 0 false) (decideOut false cluster3.members.attach),.deliver (voteMsg node1 0 false) (decideOut false cluster3.members.attach)),
    (.deliver (decideMsg node2 3 false) [],.deliver (decideMsg node2 3 false) [])]
-theorem balance_twoPC_abort_trace : Foundation.Execution (Distributed.system cluster3 protocol .reliable) start twoPC_abort_traceLabels abortFinal :=
+theorem balance_twoPC_abort_trace : CS.Execution (Distributed.system cluster3 protocol .reliable) start twoPC_abort_traceLabels abortFinal :=
   .cons ⟨no_step,rfl⟩ (.cons ⟨abort_step,rfl⟩ (.cons ⟨abort_follower_step,rfl⟩ (.nil)))
 theorem twoPC_abort_outcomes : (abortFinal.nodes node0).durable.outcome 1 = some false ∧
     (abortFinal.nodes node1).durable.outcome 1 = some false ∧
@@ -307,7 +307,7 @@ theorem votes_aligned : TwoPCVotesGatekeeperAligned cluster3 balanceWorld evalAt
 
 theorem balance_twoPC_all_good : ∀ m : Member cluster3,
     (final.nodes m).durable.voted 1 = some true ∧ Good balanceWorld (balanceState 70) := by
-  have hr := Foundation.execution_reachable (initial .crashRecovery) balance_twoPC_commit_trace
+  have hr := CS.execution_reachable (initial .crashRecovery) balance_twoPC_commit_trace
   have hg := kadmos_twoPC_commit_all_participants_good cluster3 node0 .crashRecovery
     balanceWorld evalAt hr votes_aligned twoPC_commit_outcomes.1
   intro m
@@ -410,14 +410,14 @@ def bft_equivocation_labels : List (A × A) :=
    (.deliver (voteMsg bnode0 bnode0 validRes 2) [],.deliver (voteMsg bnode0 bnode0 validRes 2) []),
    (.process bnode0 (.local (.formQCAndCommit 1 validRes [bnode1])) commitOut,.process bnode0 (.local (.formQCAndCommit 1 validRes [bnode1])) commitOut),
    (.deliver commitMsg [],.deliver commitMsg [])]
-theorem balance_bft_equivocation_trace : Foundation.Execution (Distributed.system cluster4 protocol .omission) start bft_equivocation_labels final :=
+theorem balance_bft_equivocation_trace : CS.Execution (Distributed.system cluster4 protocol .omission) start bft_equivocation_labels final :=
   .cons ⟨bad0_step,rfl⟩ (.cons ⟨bad1_step,rfl⟩ (.cons ⟨vote0_step,rfl⟩ (.cons ⟨vote1_step,rfl⟩ (.cons ⟨collect3_step,rfl⟩ (.cons ⟨collect1_step,rfl⟩ (.cons ⟨collect0_step,rfl⟩ (.cons ⟨commit_step,rfl⟩ (.cons ⟨follower_step,rfl⟩ (.nil)))))))))
 theorem bft_equivocation_commits :
     (final.nodes bnode0).durable.committed 1 = some (bnode0,validRes) ∧
     (final.nodes bnode1).durable.committed 1 = some (bnode0,validRes) := by decide
 
-theorem bft_equivocation_reachable : Foundation.Reachable (Distributed.system cluster4 protocol .omission) final :=
-  Foundation.execution_reachable initial balance_bft_equivocation_trace
+theorem bft_equivocation_reachable : CS.Reachable (Distributed.system cluster4 protocol .omission) final :=
+  CS.execution_reachable initial balance_bft_equivocation_trace
 
 theorem bft_honest_cannot_equivocate (fp : FaultProfile) (s t : S) (outs) :
     ¬ Step cluster4 protocol fp s (.process bnode0 (.local (.byzantineEquivocate 1 bnode1 forgedRes)) outs) t := by
@@ -452,8 +452,8 @@ theorem bft_forged_proposer_refusal_of_inv (s t : S) (hi : BFTCommitInv cluster4
         (hi.tally_honest_valid bnode1 1 forgedRes) hv
       exact (by decide : bnode1 ≠ bnode0) he.1
 
-theorem committed_reachable : Foundation.Reachable (Distributed.system cluster4 protocol .omission) committed :=
-  Foundation.execution_reachable initial
+theorem committed_reachable : CS.Reachable (Distributed.system cluster4 protocol .omission) committed :=
+  CS.execution_reachable initial
     (.cons ⟨bad0_step,rfl⟩ (.cons ⟨bad1_step,rfl⟩ (.cons ⟨vote0_step,rfl⟩
       (.cons ⟨vote1_step,rfl⟩ (.cons ⟨collect3_step,rfl⟩ (.cons ⟨collect1_step,rfl⟩
         (.cons ⟨collect0_step,rfl⟩ (.cons ⟨commit_step,rfl⟩ .nil))))))))

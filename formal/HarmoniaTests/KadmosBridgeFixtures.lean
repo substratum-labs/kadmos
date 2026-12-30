@@ -185,12 +185,12 @@ namespace Harmonia.Applications.Kadmos.BridgeFixtures.Tests
 theorem balance_130_after50 : interpret balanceCandidate (balanceState 50) (balanceRequest 130) =
   ⟨balanceState 50,⟨.rejected (.bounds 0),none⟩⟩ := rfl
 
-theorem balance_initial_reachable : Foundation.Reachable (system balanceCandidate) (balanceState 100) :=
+theorem balance_initial_reachable : CS.Reachable (system balanceCandidate) (balanceState 100) :=
   .init balance_initialized
-theorem order_initial_reachable : Foundation.Reachable (system orderCandidate) orderInitial :=
+theorem order_initial_reachable : CS.Reachable (system orderCandidate) orderInitial :=
   .init order_initialized
 
-theorem balance_trace : Foundation.Execution (system balanceCandidate) (balanceState 100)
+theorem balance_trace : CS.Execution (system balanceCandidate) (balanceState 100)
     [(balanceRequest 30,⟨.accepted,none⟩),(balanceRequest 20,⟨.accepted,none⟩),
       (balanceRequest 130,⟨.rejected (.bounds 0),none⟩)] (balanceState 50) := by
   exact .cons balance_30 (.cons balance_20 (.cons balance_130_after50 .nil))

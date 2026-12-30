@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exact application inventory and directional certified-root isolation."""
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -16,8 +17,14 @@ MANDATORY = {'KadmosFormal', 'KadmosFormal.World',
     'KadmosFormal.Bridge.Certificate', 'KadmosFormal.Bridge.Fixtures', 'HarmoniaTests.KadmosWorldIR',
     'HarmoniaTests.KadmosWorldInterpreter', 'HarmoniaTests.KadmosWorldBalance',
     'HarmoniaTests.KadmosWorldAxiomAudit'}
-FOUNDATION = {'Harmonia.Core.TransitionSystem', 'Harmonia.Core.Execution',
-              'Harmonia.Core.Invariant', 'Harmonia.Core.Refinement'}
+WORLD_CS = frozenset({
+    'Harmonia.CS.Dynamics.TransitionSystem', 'Harmonia.CS.Execution.Finite',
+    'Harmonia.CS.Dynamics.Invariant', 'Harmonia.CS.Simulation.Forward',
+})
+PROTOCOL_CS = WORLD_CS | {
+    'Harmonia.CS.Behavior.Projection', 'Harmonia.CS.Simulation.Weak',
+    'Harmonia.CS.Information.Basic',
+}
 
 class AuditInventoryError(ValueError):
     pass
@@ -64,6 +71,57 @@ def scrub(source):
     if depth: raise AuditInventoryError('unterminated Lean comment')
     return ''.join(out)
 
+HARMONIA_URL = 'https://github.com/substratum-labs/harmonia'
+
+
+def check_harmonia_pin(root: Path) -> str:
+    """Require one literal Git revision shared by Lake and its lockfile."""
+    source = (root / 'lakefile.lean').read_text()
+    # Locate active declarations outside strings and nested Lean comments.
+    clean = scrub(source)
+    declarations = list(re.finditer(r'\brequire\s+(?:harmonia\b|«harmonia»)', clean))
+    if len(declarations) != 1:
+        raise AuditInventoryError('expected exactly one Harmonia requirement')
+    requirement = re.compile(
+        r'require\s+harmonia\s+from\s+git\s+"' + re.escape(HARMONIA_URL)
+        + r'"\s*@\s*"([0-9a-f]{40})"')
+    match = requirement.match(source, declarations[0].start())
+    if not match or not re.match(r'\s*(?:\Z|@\[|lean_lib\b|require\b)', clean[match.end():]):
+        raise AuditInventoryError('expected an immutable Harmonia Git URL and revision')
+    revision = match.group(1)
+    try:
+        manifest = json.loads((root / 'lake-manifest.json').read_text())
+    except json.JSONDecodeError as exc:
+        raise AuditInventoryError('invalid Lake manifest') from exc
+    packages = manifest.get('packages') if isinstance(manifest, dict) else None
+    if not isinstance(packages, list) or not all(isinstance(p, dict) for p in packages):
+        raise AuditInventoryError('invalid Lake package list')
+    if manifest.get('packagesDir') != '.lake/packages':
+        raise AuditInventoryError('unexpected Lake dependency directory')
+    entries = [p for p in packages if p.get('name') == 'harmonia']
+    expected = dict(type='git', url=HARMONIA_URL, rev=revision, inputRev=revision, subDir=None)
+    if (len(entries) != 1 or 'dir' in entries[0] or 'path' in entries[0]
+            or any(entries[0].get(k) != v for k, v in expected.items())):
+        raise AuditInventoryError('Harmonia manifest must match the Lake Git pin')
+    return revision
+
+
+def check_harmonia_checkout(root: Path) -> None:
+    """Reject a missing checkout, a parent repository, or a different HEAD."""
+    revision = check_harmonia_pin(root)
+    checkout = (root / '.lake/packages/harmonia').resolve()
+    if not checkout.is_dir():
+        raise AuditInventoryError('missing Harmonia checkout')
+    result = subprocess.run(['git', 'rev-parse', '--show-toplevel', 'HEAD'],
+                            cwd=checkout, capture_output=True, text=True)
+    if result.returncode != 0 or result.stdout.splitlines() != [str(checkout), revision]:
+        raise AuditInventoryError('Harmonia checkout does not match the pinned revision')
+    status = subprocess.run(['git', 'status', '--porcelain', '--untracked-files=all'],
+                            cwd=checkout, capture_output=True, text=True)
+    if status.returncode != 0 or status.stdout:
+        raise AuditInventoryError('expected a clean Harmonia checkout')
+
+
 def parse_imports(source):
     tokens = re.findall(r'[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*|[^\s]', scrub(source))
     result, i = [], 0
@@ -106,7 +164,7 @@ def import_closure(root, initial):
     while work:
         name = work.pop()
         if name in seen: continue
-        if name in FOUNDATION or name.startswith(('Harmonia.VerifiedProtocols', 'Harmonia.Distributed.')) or name in {'Harmonia.Distributed', 'Harmonia.Theorems.Quorum'}:
+        if name in WORLD_CS or name.startswith(('Harmonia.VerifiedProtocols', 'Harmonia.Distributed.')) or name in {'Harmonia.Distributed', 'Harmonia.Theorems.Quorum'}:
             path = module_path(root / '.lake/packages/harmonia', name)
             if not path.is_file(): raise AuditInventoryError(f'missing project import {name}')
             seen.add(name)
@@ -181,7 +239,7 @@ def check(root):
     closure = import_closure(root, 'HarmoniaTests.KadmosWorldAxiomAudit')
     if inventory - closure:
         raise AuditInventoryError(f'unimported certified application source: {sorted(inventory-closure)}')
-    unexpected = closure - inventory - FOUNDATION - {'HarmoniaTests.KadmosAuditPolicy'}
+    unexpected = closure - inventory - WORLD_CS - {'HarmoniaTests.KadmosAuditPolicy'}
     if unexpected:
         raise AuditInventoryError(f'unknown certified application import: {sorted(unexpected)}')
     lake = (root / 'lakefile.lean').read_text()
@@ -209,12 +267,12 @@ def check(root):
             raise AuditInventoryError(f'forbidden certified source token {bad.group(1)} in {name}')
     for p in product:
         for name in import_closure(root, module_name(root, p)):
-            if name not in FOUNDATION and name not in inventory:
+            if name not in WORLD_CS and name not in inventory:
                 raise AuditInventoryError(f'forbidden product import: {name}')
             if name.startswith('HarmoniaTests.'):
                 raise AuditInventoryError(f'forbidden product test/audit import: {name}')
         for name in parse_imports(p.read_text()):
-            if name != 'Init' and not name.startswith('Init.') and name not in FOUNDATION and not name.startswith('KadmosFormal'):
+            if name != 'Init' and not name.startswith('Init.') and name not in WORLD_CS and not name.startswith('KadmosFormal'):
                 raise AuditInventoryError(f'forbidden product dependency: {name}')
     return {'certified_application_modules': len(inventory), 'application_closure': len(closure),
             'certified_targets': len(CERTIFIED_TARGETS), 'isolated_targets': len(REJECTION_TARGETS)}
@@ -229,6 +287,7 @@ def main():
         suite = unittest.defaultTestLoader.loadTestsFromModule(test_kadmos_world_audit)
         return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
     try:
+        check_harmonia_checkout(args.root)
         result = check(args.root)
     except (AuditInventoryError, OSError, subprocess.SubprocessError) as exc:
         print(f'KADMOS INVENTORY REJECTED: {exc}', file=sys.stderr)
